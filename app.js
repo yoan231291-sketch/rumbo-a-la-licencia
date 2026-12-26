@@ -9,7 +9,7 @@ const svg=(b,v='0 0 24 24',c='')=>`<svg viewBox="${v}" class="${c}" aria-hidden=
 const by=Object.fromEntries(Q.map(q=>[q.id,q]));
 
 /* ---------- Progreso guardado en este teléfono ---------- */
-const KEY='rumbo-licencia-1',NUEVO=()=>({b:{},ls:{},xp:0,streak:0,last:'',name:'',date:'',snd:true,voz:true,en:true,rec:0,ex:[],cur:null});
+const KEY='rumbo-licencia-1',NUEVO=()=>({b:{},ls:{},xp:0,streak:0,last:'',name:'',date:'',snd:true,voz:true,leer:true,pausa:3,vel:.92,quien:'',en:true,rec:0,ex:[],cur:null});
 // Solo se acepta lo que tenga la forma esperada: un dato dañado nunca debe impedir que la app abra.
 let S=NUEVO();const tipo=v=>Array.isArray(v)?'lista':v===null?'nada':typeof v;
 try{const g=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k in S)if(k!='cur'&&tipo(g[k])==tipo(S[k]))S[k]=g[k];const c=g.cur;if(Array.isArray(c?.p)&&c.p[c.i]&&c.p.every(x=>by[x[0]]))S.cur=c}catch(e){}
@@ -29,6 +29,7 @@ const LEC=U.flatMap(u=>u.L);
 const I={fire:svg('<path d="M13 1c1 6 7 8 7 14a8 8 0 0 1-16 0c0-4 3-5 3-9 3 1 4 3 4 5 2-2 3-6 2-10z" fill="#e4502f"/><path d="M12 13c1 2 4 3 4 6a4 4 0 0 1-8 0c0-3 3-3 4-6z" fill="#ffc629"/>'),
  star:svg('<path d="m12 1 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z" fill="#e59e1b"/>'),
  id:svg('<rect x="1" y="4" width="22" height="16" rx="3" fill="#1a4f92"/><circle cx="7.500" cy="10.500" r="2.500" fill="#fff"/><path d="M3.500 17c0-5 8-5 8 0zM14 9h6v2h-6zM14 13h6v2h-6z" fill="#fff"/>'),
+ stop:svg('<path d="M5 5h14v14H5z" fill="currentColor"/>'),
  snd:svg('<path d="M3 9h4l6-5v16l-6-5H3z" fill="currentColor"/><path d="M16 8c3 2 3 6 0 8M18 5c5 4 5 10 0 14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>'),
  camino:svg('<path d="M7 2h10l4 20H3z" fill="currentColor"/><path d="M12 4v3M12 10v3M12 16v4" stroke="#ffc629" stroke-width="2.400"/>'),
  repaso:svg('<path d="M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5" stroke="currentColor" stroke-width="3" fill="none"/><path d="M20 2v7h-7zM4 22v-7h7z" fill="currentColor"/>'),
@@ -41,13 +42,34 @@ const pinta=q=>!q.g?'':SEN[q.g]?`<svg class="sen" viewBox="0 0 100 100" role="im
 const mini=q=>!q.g?'':SEN[q.g]?svg(SEN[q.g],'0 0 100 100'):svg(ESCENA[q.g],'65 0 170 170');
 
 /* ---------- Voz y sonidos ---------- */
-const TTS=window.speechSynthesis;let voices=[];const lv=()=>{try{voices=TTS?.getVoices()||[]}catch(e){}};lv();try{TTS?.addEventListener?.('voiceschanged',lv)}catch(e){}
-const dicho=t=>t.replace(/p\. ?m\./g,'de la tarde').replace(/a\. ?m\./g,'de la mañana').replace(/25\/50\/25/g,'25, 50, 25').replace(/\b0\.08\b/g,'cero punto cero ocho').replace(/BMV/g,'be eme uve').replace(/[«»]/g,'');
-const speak=(t,{lang='es-US',rate=.95}={})=>new Promise(res=>{if(!TTS||!t)return res();try{TTS.cancel()}catch(e){}
- const u=new SpeechSynthesisUtterance(lang[0]=='e'&&lang[1]=='s'?dicho(t):t);u.lang=lang;u.rate=rate;
- const vs=voices.filter(x=>x.lang.replace('_','-').startsWith(lang.slice(0,2)));u.voice=(lang[1]=='s'?vs.find(x=>/Paulina|M[oó]nica|Google español de Estados|Natural/i.test(x.name)):vs.find(x=>/Samantha|Ava|Google US|Natural/i.test(x.name)))||vs.find(x=>x.lang.replace('_','-')==lang)||vs[0]||null;
- let d=0;const f=()=>{if(!d){d=1;clearTimeout(z);res()}},z=setTimeout(f,2500+t.length*120/rate);u.onend=f;u.onerror=f;window._u=u;try{TTS.speak(u)}catch(e){f()}});
-const lee=t=>S.voz?speak(t):Promise.resolve();
+const TTS=window.speechSynthesis;let voices=[];const lv=()=>{try{voices=[...TTS?.getVoices()||[]]}catch(e){}pintaVoces()};
+const espera=ms=>new Promise(r=>setTimeout(r,ms)),reg=v=>v.lang.replace('_','-');
+/* Palabras en inglés y siglas, escritas como suenan para una voz en español */
+const SUENA=[[/p\. ?m\./g,'de la tarde'],[/a\. ?m\./g,'de la mañana'],[/(\d)\/(?=\d)/g,'$1, '],[/\b0\.(\d)(\d)\b/g,(m,a,b)=>'cero punto '+(a=='0'?'cero '+b:a+b)],[/\b911\b/g,'nueve, uno, uno'],[/\bBMV\b/g,'be eme uve'],[/\bABS\b/g,'a be ese'],[/\bBAC\b/g,'be a ce'],[/ALL WAY/g,'ol uéi'],[/WRONG WAY/g,'rong uéi'],[/ONE WAY/g,'uan uéi'],[/DO NOT ENTER/g,'du not énter'],[/DO NOT PASS/g,'du not pas'],[/NO TURN ON RED/g,'nou tern on red'],[/CENTER LANE ONLY/g,'sénter lein ounli'],[/RIGHT LANE CLOSED/g,'rait lein clousd'],[/ROAD WORK AHEAD/g,'roud uerk ajed'],[/DETOUR/g,'ditur'],[/YIELD/g,'yild'],[/\bSTOP\b/g,'estop'],[/\bMUST\b/g,'most'],[/\bICE\b/g,'ais'],[/\bRR\b/g,'erre erre'],[/Move Over/g,'muv óuver'],[/Regulatory/g,'régulatori'],[/hydroplaning/g,'jaidropleinin'],[/[«»()]/g,''],[/\b[A-ZÁÉÍÓÚÑ]{2,}\b/g,m=>m.toLowerCase()]];
+const dicho=t=>SUENA.reduce((t,[a,b])=>t.replace(a,b),t);
+/* Escoge la voz más natural que tenga el teléfono; las de juguete quedan al final */
+const RARAS=/^(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b|espeak/i;
+const puntos=v=>{const n=v.name;return(/natural|premium|neural/i.test(n)?50:/enhanced|mejorad/i.test(n)?40:/siri/i.test(n)?35:/google/i.test(n)?30:/paulina|m[oó]nica|ang[eé]lica|marisol|juan|jorge|samantha|\bava\b/i.test(n)?25:0)-(RARAS.test(n)?60:0)-(!v.localService&&navigator.onLine===false?200:0)+({'es-US':10,'es-419':10,'es-MX':10,'es-ES':0,'en-US':10,'en-GB':0}[reg(v)]??5)};
+const lista=l=>{const a=voices.filter(v=>reg(v).slice(0,2)==l).sort((a,b)=>puntos(b)-puntos(a)),b=a.filter(v=>!RARAS.test(v.name));return b.length?b:a};
+const laVoz=l=>{const a=lista(l);return l=='es'&&a.find(v=>v.voiceURI==S.quien)||a[0]||null};
+const pintaVoces=()=>{const e=$('#s8');if(!e)return;const a=lista('es');e.innerHTML='<option value="">La mejor disponible</option>'+a.map(v=>`<option value="${esc(v.voiceURI)}">${esc(v.name.replace(/\s*\(.*/,''))} (${esc(reg(v))})</option>`).join('');e.value=a.some(v=>v.voiceURI==S.quien)?S.quien:'';$('#sv').hidden=a.length>0};
+lv();try{TTS?.addEventListener?.('voiceschanged',lv)}catch(e){}
+const una=(t,l,rate)=>new Promise(res=>{const u=new SpeechSynthesisUtterance(l=='es'?dicho(t):t),v=laVoz(l);u.lang=v?reg(v):l+'-US';u.voice=v;u.rate=rate;
+ let d=0,z;const f=()=>{if(!d){d=1;clearTimeout(z);res()}},tope=ms=>{clearTimeout(z);z=setTimeout(()=>{if(d)return;try{TTS.cancel()}catch(e){}f()},ms)};
+ // Si la voz se traba, sigue sola. El límite cuenta desde que empieza a hablar.
+ tope(15000);u.onstart=()=>{if(!d)tope(8000+t.length*250/rate)};u.onend=f;u.onerror=f;window._u=u;try{TTS.speak(u)}catch(e){f()}});
+let vz=0,boton=null;
+const limpia=()=>{document.querySelectorAll('.leyendo').forEach(x=>x.classList.remove('leyendo'));if(boton){boton.classList.remove('hablando');boton.innerHTML=I.snd+boton.dataset.l;boton=null}};
+const callar=()=>{vz++;try{TTS?.cancel()}catch(e){}limpia()};
+/* Lee por frases. «|» es la pausa para pensar que se elige en Ajustes y «~» un respiro corto */
+const speak=async(t,{l='es',btn}={})=>{const ya=TTS&&(TTS.speaking||TTS.pending);callar();if(!TTS||!t)return;const k=vz;
+ if(btn){boton=btn;btn.classList.add('hablando');btn.innerHTML=I.stop+'Detener'}
+ if(ya){await espera(80);if(k!=vz)return}
+ for(const p of t.split(/([|~])/)){if(p=='|'||p=='~'){await espera(p=='|'?Math.min(10,S.pausa)*1000:350);if(k!=vz)return;continue}
+  const o=/^Opción ([A-D]):/.exec(p);document.querySelectorAll('.leyendo').forEach(x=>x.classList.remove('leyendo'));if(o)$('#opts')?.children['ABCD'.indexOf(o[1])]?.classList.add('leyendo');
+  for(const f of p.replace(/([.?!])\s+(?=[¿¡«A-ZÁÉÍÓÚÑ])/g,'$1\n').split('\n')){if(!f.trim())continue;await una(f,l,l=='es'?S.vel:.85);if(k!=vz)return}}
+ limpia()};
+const lee=t=>S.voz?speak(t,{btn:$('#app .snd:not([data-en])')}):Promise.resolve();
 let AC;const tone=ns=>{if(!S.snd)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume?.();ns.forEach(([f,t,l])=>{const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+t;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.16,s);g.gain.exponentialRampToValueAtTime(.001,s+l);o.connect(g).connect(AC.destination);o.start(s);o.stop(s+l)})}catch(e){}};
 const ding=()=>tone([[660,0,.15],[990,.1,.25]]),buzz=()=>tone([[230,0,.18],[180,.14,.25]]),fan=()=>tone([[523,0,.18],[659,.14,.18],[784,.28,.18],[1047,.42,.5]]);
 const conf=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<46;i++){const c=document.createElement('div');c.className='conf';c.style.cssText=`left:${Math.random()*98}vw;background:${['#c1272d','#ffc629','#1a4f92','#17613c'][i%4]};animation-delay:${Math.random()*.8}s`;document.body.append(c);setTimeout(()=>c.remove(),3600)}};
@@ -55,7 +77,7 @@ const conf=()=>{if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
 /* ---------- Navegación ---------- */
 const TABS=[['camino','Camino'],['repaso','Repaso'],['examen','Examen'],['senales','Señales'],['mas','Más']];
 let tab='camino',gen=0,hash='';
-const stop=()=>{gen++;try{TTS?.cancel()}catch(e){}clearInterval(window._t);if($('#dlg').open)$('#dlg').close()};
+const stop=()=>{gen++;callar();clearInterval(window._t);if($('#dlg').open)$('#dlg').close()};
 const setH=h=>{hash=h;if(location.hash.slice(1)!=h)try{location.hash=h}catch(e){}};
 const chrome=()=>{$('#tf').innerHTML=I.fire+live()+(live()==1?' día':' días');$('#tx').innerHTML=I.star+S.xp;$('#ts').innerHTML=I.id+pct()+'% dominado';
  $('#nav div').innerHTML=TABS.map(([k,t])=>`<button data-tab="${k}" ${k==tab?'aria-current="page"':''}>${I[k]}${t}</button>`).join('')};
@@ -65,8 +87,8 @@ $('#nav').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)go(b.dataset.t
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h!=hash)go(TABS.some(t=>t[0]==h)?h:tab)});
 const play=(h,k='leccion')=>{document.body.classList.add('playing');setH(k);app.innerHTML='<div class="w">'+h+'</div>';scrollTo(0,0)};
 const barra=p=>`<div class="bar"><button data-x aria-label="Salir">×</button><div role="progressbar" aria-label="Avance" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div></div>`;
-const sound=(t,l='Escuchar',en)=>`<button class="snd" data-say="${esc(t)}" ${en?'data-en':''}>${I.snd}${l}</button>`;
-document.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)speak(b.dataset.say,'en'in b.dataset?{lang:'en-US',rate:.85}:{});if(e.target.closest('[data-x]'))go(tab)});
+const sound=(t,l='Escuchar',en)=>`<button class="snd" data-l="${l}" data-say="${esc(t)}" ${en?'data-en':''}>${I.snd}${l}</button>`;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)b==boton?callar():speak(b.dataset.say,{l:'en'in b.dataset?'en':'es',btn:b});if(e.target.closest('[data-x]'))go(tab)});
 
 /* ---------- Camino ---------- */
 function camino(){const next=LEC.find(l=>!S.ls[l.id]),done=LEC.filter(l=>S.ls[l.id]).length,x=20+done/LEC.length*232;
@@ -97,7 +119,7 @@ function leccion(l){const u=U.find(u=>u.L.includes(l)),st=[],rep=!!S.ls[l.id];
 function fin(t,xp,s,r,u){fan();conf();play(`<div class="col cen" style="padding-top:26px">${u?svg(SEN[u.d],'0 0 100 100').replace('<svg','<svg width="150"'):rubi('yay','bob').replace('<svg','<svg width="180"')}<h1>${t}</h1>${s?`<div style="font-size:52px;line-height:1;color:#e59e1b" role="img" aria-label="${s} de 3 estrellas">${'★'.repeat(s)+'☆'.repeat(3-s)}</div>`:''}<div class="num"><div class="box"><b>+${xp}</b>puntos</div><div class="box"><b>${live()}</b>${live()==1?'día seguido':'días seguidos'}</div><div class="box"><b>${r.good}</b>${r.good==1?'acierto':'aciertos'}</div></div><button class="big" data-x>Continuar</button></div>`)}
 
 function corre(steps,end){stop();const g=gen,r={err:0,good:0},seen={};let i=0;
- const next=()=>{if(g!=gen)return;if(i>=steps.length){stop();return end(r)}const s=steps[i++];s.t(s,res,barra(100*(i-1)/steps.length),next)};
+ const next=()=>{if(g!=gen)return;callar();if(i>=steps.length){stop();return end(r)}const s=steps[i++];s.t(s,res,barra(100*(i-1)/steps.length),next)};
  const res=(s,ok)=>{if(g!=gen)return;if(ok){r.good++;ding()}else{r.err++;buzz();steps.push({...s,t:s.t==verdad?elige:s.t})}
   const q=s.q;if(!(q.id in seen)||!ok){mark(q.id,ok);seen[q.id]=ok}
   const f=document.createElement('div');f.className='fb '+(ok?'y':'n');f.setAttribute('role','status');
@@ -106,13 +128,13 @@ function corre(steps,end){stop();const g=gen,r={err:0,good:0},seen={};let i=0;
  next()}
 
 const ingles=q=>S.en?`<p lang="en">${esc(q.en)}</p>`:'';
-function ensena(s,res,b,next){const q=s.q;play(`${b}<div class="col"><p class="kind">${q.s?'Señal nueva':'Regla nueva'}</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="ans"><b>${esc(q.a)}</b>${ingles(q)}</div><div class="row">${sound(q.q+' '+q.a+'. '+q.t)}${S.en?sound(q.en,'En inglés',1):''}</div><div class="box tip">${rubi()}<p>${esc(q.t)}</p></div><button class="big" id="nx">Entendido</button></div>`);$('#nx').onclick=next;lee(q.q+' '+q.a)}
-const LET='ABCD',conLetra=o=>o.map((t,i)=>`Opción ${LET[i]}: ${t}.`).join(' ');
+function ensena(s,res,b,next){const q=s.q;play(`${b}<div class="col"><p class="kind">${q.s?'Señal nueva':'Regla nueva'}</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="ans"><b>${esc(q.a)}</b>${ingles(q)}</div><div class="row">${sound(q.q+'|'+q.a+'.~'+q.t)}${S.en?sound(q.en,'En inglés',1):''}</div><div class="box tip">${rubi()}<p>${esc(q.t)}</p></div><button class="big" id="nx">Entendido</button></div>`);$('#nx').onclick=next;lee(q.q+'|'+q.a)}
+const LET='ABCD',conLetra=o=>o.map((t,i)=>`Opción ${LET[i]}: ${t}.`).join('~');
 const botones=o=>o.map((t,i)=>`<button class="opt" data-i="${i}"><u>${LET[i]}</u><span>${esc(t)}</span></button>`).join('');
 /* Marca la opción tocada, enseña la correcta y sigue */
-const resuelve=(sel,bien,cb)=>{const d=$(sel);d.onclick=e=>{const b=e.target.closest('.opt');if(!b||d.dataset.k)return;d.dataset.k=1;const n=+b.dataset.i;[...d.children].forEach((x,i)=>{x.classList.add(i==bien?'ok':i==n?'no':'gone');x.disabled=true});cb(n==bien)}};
-function elige(s,res,b){const q=s.q,o=shuf([q.a,...q.d]);play(`${b}<div class="col"><p class="kind">Elige la respuesta</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="row">${sound(q.q+' '+conLetra(o))}</div><div id="opts" class="col" style="gap:10px">${botones(o)}</div><div id="foot"></div></div>`);resuelve('#opts',o.indexOf(q.a),ok=>res(s,ok));lee(q.q)}
-function verdad(s,res,b){const q=s.q,v=Math.random()<.5,t=v?q.a:q.d[Math.random()*3|0];play(`${b}<div class="col"><p class="kind">¿Verdad o mentira?</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="ans"><b>${esc(t)}</b></div><div class="row">${sound(q.q+' '+t)}</div><div class="dos" id="opts"><button class="opt" data-i="0">Verdad</button><button class="opt" data-i="1">Mentira</button></div><div id="foot"></div></div>`);resuelve('#opts',v?0:1,ok=>res(s,ok));lee(q.q+' '+t)}
+const resuelve=(sel,bien,cb)=>{const d=$(sel);d.onclick=e=>{const b=e.target.closest('.opt');if(!b||d.dataset.k)return;d.dataset.k=1;callar();const n=+b.dataset.i;[...d.children].forEach((x,i)=>{x.classList.add(i==bien?'ok':i==n?'no':'gone');x.disabled=true});cb(n==bien)}};
+function elige(s,res,b){const q=s.q,o=shuf([q.a,...q.d]);play(`${b}<div class="col"><p class="kind">Elige la respuesta</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="row">${sound(q.q+'|'+conLetra(o))}</div><div id="opts" class="col" style="gap:10px">${botones(o)}</div><div id="foot"></div></div>`);resuelve('#opts',o.indexOf(q.a),ok=>res(s,ok));lee(S.leer?q.q+'|'+conLetra(o):q.q)}
+function verdad(s,res,b){const q=s.q,v=Math.random()<.5,t=v?q.a:q.d[Math.random()*3|0];play(`${b}<div class="col"><p class="kind">¿Verdad o mentira?</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="ans"><b>${esc(t)}</b></div><div class="row">${sound(q.q+'|'+t)}</div><div class="dos" id="opts"><button class="opt" data-i="0">Verdad</button><button class="opt" data-i="1">Mentira</button></div><div id="foot"></div></div>`);resuelve('#opts',v?0:1,ok=>res(s,ok));lee(S.leer?q.q+'|'+t:q.q)}
 function cual(s,res,b){const q=s.q,o=shuf([q,...shuf(Q.filter(x=>dibujo(x)&&x.u==q.u&&x!=q)).slice(0,3)]);play(`${b}<div class="col"><p class="kind">Encuentra la señal</p><h2 class="q">${esc(q.a)}</h2><div class="row">${sound(q.a)}</div><div class="dos cual" id="opts">${o.map((x,i)=>`<button class="opt" data-i="${i}" aria-label="Señal ${LET[i]}">${svg(SEN[x.g],'0 0 100 100')}</button>`).join('')}</div><div id="foot"></div></div>`);resuelve('#opts',o.indexOf(q),ok=>res(s,ok));lee(q.a)}
 function parejas(s,res,b,next){const P=s.qs,L=shuf(P),R=shuf(P),g=gen;play(`${b}<div class="col"><p class="kind">Une cada pareja</p><h2>Señal con significado</h2><div class="dos" id="par">${L.map((p,i)=>`<button class="opt" data-s="0" data-k="${p.id}" aria-label="Señal ${i+1}">${svg(SEN[p.g],'0 0 100 100')}</button><button class="opt" data-s="1" data-k="${R[i].id}">${esc(R[i].a)}</button>`).join('')}</div></div>`);
  let sel=null,left=P.length;$('#par').onclick=e=>{const x=e.target.closest('.opt');if(!x||x.classList.contains('ok'))return;if(!sel||sel.dataset.s==x.dataset.s){const mismo=sel==x;sel?.classList.remove('on');sel=mismo?null:x;if(sel)sel.classList.add('on');return}
@@ -126,7 +148,7 @@ function repaso(){const d=due(),w=weak(),n=Object.keys(S.b).length;
  <div class="box col"><h3>Las que más te cuestan</h3>${w.length?w.slice(0,8).map(ficha).join('')+(w.length>8?`<p class="soft sm">Y ${w.length-8} más.</p>`:'')+'<button class="big alt" id="r3">Practicar solo estas</button>':'<p class="soft">Todavía ninguna. Aquí aparecen las que falles.</p>'}</div></div>`;
  const mk=l=>corre(shuf(l).slice(0,10).map(q=>({t:dibujo(q)&&Math.random()<.4?cual:Math.random()<.3?verdad:elige,q})),r=>{win(10);fin('¡Repaso listo!',10,0,r)});
  $('#r1').onclick=()=>mk(due());$('#r2').onclick=reto;if($('#r3'))$('#r3').onclick=()=>mk(weak())}
-const ficha=q=>`<details><summary>${esc(q.q==Q0?q.a:q.q)}</summary><div>${pinta(q)}${q.q==Q0?'':`<p><b>${esc(q.a)}</b></p>`}<p lang="en" class="soft">${esc(q.en)}</p><p>${esc(q.t)}</p><div class="row">${sound((q.q==Q0?'':q.q+' ')+q.a+'. '+q.t)}</div><p class="soft sm">Manual del BMV, página ${q.p}</p></div></details>`;
+const ficha=q=>`<details><summary>${esc(q.q==Q0?q.a:q.q)}</summary><div>${pinta(q)}${q.q==Q0?'':`<p><b>${esc(q.a)}</b></p>`}<p lang="en" class="soft">${esc(q.en)}</p><p>${esc(q.t)}</p><div class="row">${sound((q.q==Q0?'':q.q+'|')+q.a+'.~'+q.t)}</div><p class="soft sm">Manual del BMV, página ${q.p}</p></div></details>`;
 function reto(){stop();const g=gen;let t=60,ok=0,pool=[];play(`<div class="bar"><button data-x aria-label="Salir">×</button><div><i id="tb" style="width:100%"></i></div><b id="tc" style="font-size:24px" aria-label="Aciertos">0</b></div><div id="rz" class="col"></div>`);
  const nx=()=>{if(g!=gen)return;if(!pool.length)pool=shuf(Q);const q=pool.pop(),o=shuf([q.a,q.d[Math.random()*3|0]]);$('#rz').innerHTML=`${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div id="opts" class="col" style="gap:10px">${botones(o)}</div>`;scrollTo(0,0);resuelve('#opts',o.indexOf(q.a),y=>{if(y){ok++;ding();$('#tc').textContent=ok}else buzz();setTimeout(nx,y?350:1400)})};nx();
  window._t=setInterval(()=>{t--;if($('#tb'))$('#tb').style.width=t/.6+'%';if(t<=0){stop();const nr=ok>S.rec;S.rec=Math.max(S.rec,ok);win(ok);fin(nr?'¡Nuevo récord!':'¡Se acabó el tiempo!',ok,0,{good:ok})}},1000)}
@@ -146,7 +168,7 @@ function examen(){const c=S.cur,seg=(()=>{let n=0;for(const e of [...S.ex].rever
  const hojas=l=>l.map(id=>[id,shuf([0,1,2,3]),-1]),nuevo=k=>{const toma=(f,n)=>shuf(Q.filter(q=>q.s==f)).slice(0,n).map(q=>q.id);S.cur={k,i:0,p:hojas(k=='oficial'?OFICIAL:[...toma(true,TIPOS[k][0]),...toma(false,TIPOS[k][1])])};save();hoja()};
  if(c)$('#e0').onclick=hoja;$('#e1').onclick=()=>nuevo('largo');$('#e2').onclick=()=>nuevo('corto');$('#e3').onclick=()=>nuevo('oficial')}
 function hoja(){stop();const c=S.cur,n=c.p.length,x=c.p[c.i],q=by[x[0]],tx=[q.a,...q.d],o=x[1].map(k=>tx[k]);
- play(`<div class="bar"><button data-x aria-label="Salir y seguir después">×</button><div role="progressbar" aria-label="Avance" aria-valuenow="${c.i+1}" aria-valuemin="1" aria-valuemax="${n}"><i style="width:${100*c.i/n}%"></i></div><b>${c.i+1} de ${n}</b></div><div class="col"><p class="kind">${q.s?'Parte 1: señales':'Parte 2: reglas'}</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="row">${sound(q.q+' '+conLetra(o))}</div><div id="opts" class="col" style="gap:10px" role="radiogroup" aria-label="Respuestas">${botones(o)}</div><div class="row"><button class="big alt" id="an" style="flex:1;width:auto" ${c.i?'':'disabled'}>Anterior</button><button class="big" id="si" style="flex:1.4;width:auto">${c.i==n-1?'Terminar':'Siguiente'}</button></div></div>`,'prueba');
+ play(`<div class="bar"><button data-x aria-label="Salir y seguir después">×</button><div role="progressbar" aria-label="Avance" aria-valuenow="${c.i+1}" aria-valuemin="1" aria-valuemax="${n}"><i style="width:${100*c.i/n}%"></i></div><b>${c.i+1} de ${n}</b></div><div class="col"><p class="kind">${q.s?'Parte 1: señales':'Parte 2: reglas'}</p>${pinta(q)}<h2 class="q">${esc(q.q)}</h2><div class="row">${sound(q.q+'|'+conLetra(o))}</div><div id="opts" class="col" style="gap:10px" role="radiogroup" aria-label="Respuestas">${botones(o)}</div><div class="row"><button class="big alt" id="an" style="flex:1;width:auto" ${c.i?'':'disabled'}>Anterior</button><button class="big" id="si" style="flex:1.4;width:auto">${c.i==n-1?'Terminar':'Siguiente'}</button></div></div>`,'prueba');
  const op=[...$('#opts').children],dr=()=>{op.forEach((b,i)=>{b.setAttribute('role','radio');b.setAttribute('aria-checked',x[1][i]==x[2]);b.classList.toggle('on',x[1][i]==x[2])});$('#si').disabled=x[2]<0};dr();
  $('#opts').onclick=e=>{const b=e.target.closest('.opt');if(b){x[2]=x[1][+b.dataset.i];save();dr()}};
  $('#an').onclick=()=>{c.i--;save();hoja()};$('#si').onclick=()=>{if(c.i<n-1){c.i++;save();hoja()}else nota()}}
@@ -162,34 +184,36 @@ let grupo=-1;
 function senales(){const F=[['Todas',-1],...U.slice(0,4).map((u,i)=>[['Colores y formas','Mandan','Avisan','Escuela, tren y obras'][i],i])],l=Q.filter(q=>q.s&&(grupo<0||q.u==grupo));
  app.innerHTML=`<div class="w col" style="padding-top:18px"><h1>Señales</h1><p>Toca una para ver qué significa y oírla.</p><div class="chips">${F.map(([t,i])=>`<button data-f="${i}" aria-pressed="${i==grupo}">${t}</button>`).join('')}</div><div class="gal">${l.map(q=>`<button data-q="${q.id}">${svg(SEN[q.g],'0 0 100 100')}<span>${esc(q.a)}</span></button>`).join('')}</div></div>`;
  $('.chips').onclick=e=>{const b=e.target.closest('[data-f]');if(b){grupo=+b.dataset.f;senales()}};
- $('.gal').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=by[b.dataset.q],d=$('#dlg');d.innerHTML=`<div class="col">${pinta(q)}${q.q==Q0?'':`<p>${esc(q.q)}</p>`}<h2>${esc(q.a)}</h2><p lang="en" class="soft">${esc(q.en)}</p><p>${esc(q.t)}</p><div class="row">${sound(q.a+'. '+q.t)}${sound(q.en,'En inglés',1)}</div><button class="big" id="cz">Cerrar</button></div>`;d.showModal();$('#cz').onclick=()=>d.close()}}
+ $('.gal').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;const q=by[b.dataset.q],d=$('#dlg');d.innerHTML=`<div class="col">${pinta(q)}${q.q==Q0?'':`<p>${esc(q.q)}</p>`}<h2>${esc(q.a)}</h2><p lang="en" class="soft">${esc(q.en)}</p><p>${esc(q.t)}</p><div class="row">${sound(q.a+'. '+q.t)}${sound(q.en,'En inglés',1)}</div><button class="big" id="cz">Cerrar</button></div>`;d.onclose=callar;d.showModal();$('#cz').onclick=()=>d.close()}}
 $('#dlg').onclick=e=>{if(e.target==$('#dlg'))$('#dlg').close()};$('#dlg').addEventListener('close',()=>{try{TTS?.cancel()}catch(e){}});
 
 /* ---------- Más ---------- */
 const NUMEROS=[['Velocidades en millas por hora, sin otro letrero',[['70','Interestatal en el campo'],['60','Carretera estatal dividida, en el campo'],['55','Interestatal en la ciudad, estatal sin dividir y caminos del condado'],['30','La mayoría de los vecindarios'],['15','Callejones'],['−10','Zona de obras, o al pasar un vehículo parado con luces si no puedes cambiar de carril']]],
  ['Distancias',[['3 pies','Al rebasar una bicicleta'],['15 pies','De un hidrante, para estacionar'],['100 pies','No rebasar cerca de cruces, trenes, puentes y túneles'],['200 pies','Bajar las luces altas detrás de otro carro'],['500 pies','Bajar las luces altas si viene uno de frente'],['400 pies','O más, para que pare un camión cargado a 55']]],
  ['Tiempo, edad y ley',[['2 a 3 s','Detrás de un carro'],['3 a 4 s','Detrás de una motocicleta'],['8 años','Hasta cumplirlos, silla o asiento elevado'],['0.08','Límite de alcohol en la sangre'],['1 año','Sin licencia por negarte a la prueba de alcohol'],['80%','Para aprobar cada parte del examen']]]];
-function mas(){let c=0;app.innerHTML=`<div class="w col" style="padding-top:18px"><h1>Más formas de aprender</h1>
+function mas(){let c=0;const op=(l,v)=>l.map(([a,b])=>`<option value="${a}" ${a==v?'selected':''}>${b}</option>`).join('');app.innerHTML=`<div class="w col" style="padding-top:18px"><h1>Más formas de aprender</h1>
  <div class="box col" style="background:#7a1a22;color:#fff;border:0"><h3>Manos libres</h3><p>Como un programa de radio: oyes la pregunta, piensas y luego oyes la respuesta. Para cocinar o descansar la vista. Mientras manejas, no.</p><button class="big alt" id="m1">Poner a sonar</button></div>
  <h2>Los números que hay que saber</h2>${NUMEROS.map(([t,l])=>`<details><summary>${t}</summary><div class="nums">${l.map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('')}</div></details>`).join('')}
  <h2>El día del examen</h2><div class="box"><ul class="lista"><li><b>Pídelo en español.</b> El BMV ofrece el examen escrito en español.</li><li>No hace falta cita. Llega por lo menos 30 minutos antes de que cierre la oficina.</li><li>Lleva tus documentos: identidad, estatus legal, Seguro Social y dos pruebas de que vives en Indiana. Confirma tu lista en el BMV.</li><li><b>Nuevo en 2027:</b> una ley permite hacer el examen escrito por internet desde el 1 de enero, con una prueba aprobada por el BMV. Al 26 de diciembre de 2026 no encontramos los detalles. Pregunta en el BMV antes de ir, y no pagues en páginas que no sean suyas.</li><li>También te revisan la vista. Si usas lentes para manejar, llévalos.</li><li>Si no pasas, puedes volver el próximo día laborable.</li><li>Con el permiso puedes practicar si a tu lado va alguien con licencia de 25 años o más, o tu esposo o esposa con licencia, de 21 o más.</li><li>Después viene el examen de manejo. El manual pide 50 horas de práctica anotadas, 10 de ellas de noche. Pregunta en el BMV si te aplica.</li></ul><p style="margin-top:12px">Teléfono del BMV: <a href="tel:+18886926841">888-692-6841</a><br><a href="https://www.in.gov/bmv/">in.gov/bmv</a></p></div>
  <h2>Las ${Q.length} preguntas</h2><input id="bq" type="search" placeholder="Buscar: rotonda, luces, stop…" aria-label="Buscar pregunta"><div id="bl"></div>
- <h2>Ajustes</h2><div class="box col"><label>Tu nombre<input id="s1" value="${esc(S.name)}" placeholder="¿Cómo te llamas?" autocomplete="given-name"></label><label>Fecha de tu examen, si ya la tienes<input id="s2" type="date" value="${esc(S.date)}"></label><label class="ck"><input type="checkbox" id="s3" ${S.voz?'checked':''}>Leer las preguntas en voz alta</label><label class="ck"><input type="checkbox" id="s4" ${S.en?'checked':''}>Mostrar también la frase en inglés</label><label class="ck"><input type="checkbox" id="s5" ${S.snd?'checked':''}>Sonidos del juego</label></div>
+ <h2>La voz</h2><div class="box col"><label class="ck"><input type="checkbox" id="s3" ${S.voz?'checked':''}>Leer las preguntas en voz alta</label><label class="ck"><input type="checkbox" id="s6" ${S.leer?'checked':''}>Leer también las respuestas</label><label>Pausa entre la pregunta y las respuestas<select id="s9">${op([[0,'Sin pausa'],[2,'Corta, 2 segundos'],[3,'Normal, 3 segundos'],[6,'Larga, 6 segundos']],S.pausa)}</select></label><label>Velocidad<select id="s10">${op([[.78,'Despacio'],[.92,'Normal'],[1.08,'Rápido']],S.vel)}</select></label><label>Quién lee<select id="s8"></select></label><p id="sv" class="sm" hidden>Este teléfono no tiene una voz en español. Se descarga gratis en los ajustes del teléfono.</p><div class="row">${sound('¿Qué debes hacer ante una luz roja que parpadea?|Opción A: Parar y seguir cuando sea seguro.~Opción B: Acelerar.','Probar la voz')}</div></div>
+ <h2>Ajustes</h2><div class="box col"><label>Tu nombre<input id="s1" value="${esc(S.name)}" placeholder="¿Cómo te llamas?" autocomplete="given-name"></label><label>Fecha de tu examen, si ya la tienes<input id="s2" type="date" value="${esc(S.date)}"></label><label class="ck"><input type="checkbox" id="s4" ${S.en?'checked':''}>Mostrar también la frase en inglés</label><label class="ck"><input type="checkbox" id="s5" ${S.snd?'checked':''}>Sonidos del juego</label></div>
  <div class="box col sm"><h3>De dónde salen las preguntas</h3><p>Las reglas y señales salen del <a href="https://www.in.gov/bmv/licenses-permits-ids/files/drivers-manual.pdf">manual oficial del conductor de Indiana</a>, capítulos 5 a 8, revisado el 26 de diciembre de 2026. Cada pregunta dice su página.</p><p>El BMV no publica las preguntas exactas del examen ni cuántas son; varias guías hablan de unas 50. Sí publica un <a href="${PDF}" target="_blank" rel="noopener">examen de muestra</a> de 16. Aquí están escritas de nuevo, con los mismos temas. Los trucos son de esta app.</p><p>Esta app es para practicar. No es del BMV.</p><button class="big alt" id="s7">Empezar de cero</button></div></div>`;
  let todas=false;const li=()=>{const t=flat($('#bq').value.trim()),l=Q.filter(q=>!t||flat([q.q,q.a,q.en,q.t].join(' ')).includes(t));$('#bl').innerHTML=l.slice(0,t||todas?999:5).map(ficha).join('')+(l.length?'':'<p class="soft" style="padding:12px 0">No encontré nada con esa palabra. Prueba con otra.</p>')+(t||todas?'':'<button class="big alt" id="va" style="margin-top:14px">Ver todas</button>');if($('#va'))$('#va').onclick=()=>{todas=true;li()}};
  li();$('#bq').oninput=li;$('#m1').onclick=radio;
  $('#s1').onchange=e=>{S.name=e.target.value.trim();save()};$('#s2').onchange=e=>{S.date=e.target.value;save()};
- [['#s3','voz'],['#s4','en'],['#s5','snd']].forEach(([s,k])=>$(s).onchange=e=>{S[k]=e.target.checked;save()});
+ [['#s3','voz'],['#s4','en'],['#s5','snd'],['#s6','leer']].forEach(([s,k])=>$(s).onchange=e=>{S[k]=e.target.checked;save()});
+ pintaVoces();$('#s8').onchange=e=>{S.quien=e.target.value;save()};$('#s9').onchange=e=>{S.pausa=+e.target.value;save()};$('#s10').onchange=e=>{S.vel=+e.target.value;save()};
  $('#s7').onclick=e=>{if(!c){c=1;e.target.textContent='¿Segura? Toca otra vez para borrar tu progreso';return}S=NUEVO();save();go('camino')}}
 
 function radio(){stop();const g=gen,L=shuf(Q.filter(q=>!q.g));let i=0,on=true,tk=0,lock;const wait=ms=>new Promise(r=>setTimeout(r,ms));
  try{navigator.wakeLock?.request('screen').then(l=>{if(g==gen)lock=l;else l.release()}).catch(()=>{})}catch(e){}
  play(`<div class="bar"><button data-x aria-label="Salir">×</button><b>Manos libres</b></div><div class="col">${rubi('hi','bob').replace('<svg','<svg width="150" style="margin:auto"')}<p class="kind" id="k1"></p><h2 class="q" id="k2"></h2><div class="ans" id="k4" style="visibility:hidden"><b></b><p></p></div><div class="row"><button class="big" id="pp" style="flex:1;width:auto">Pausa</button><button class="big alt" id="sg" style="flex:1;width:auto">Siguiente</button></div><p class="soft sm">Deja la pantalla encendida: si el teléfono se bloquea, la voz se detiene.</p></div>`);
  const loop=async()=>{const k=++tk,al=()=>g==gen&&k==tk&&on;while(al()){const q=L[i%L.length],a=$('#k4');$('#k1').textContent=`Pregunta ${i%L.length+1} de ${L.length}`;$('#k2').textContent=q.q;a.style.visibility='hidden';a.children[0].textContent=q.a;a.children[1].textContent=q.t;
-   await speak(q.q);if(!al())break;await wait(4000);if(!al())break;a.style.visibility='';await speak(q.a);if(!al())break;await wait(400);if(!al())break;await speak(q.t);if(!al())break;await wait(TTS?1500:5000);if(!al())break;i++}
+   await speak(q.q);if(!al())break;await wait(Math.max(4,S.pausa)*1000);if(!al())break;a.style.visibility='';await speak(q.a);if(!al())break;await wait(400);if(!al())break;await speak(q.t);if(!al())break;await wait(TTS?1500:5000);if(!al())break;i++}
   if(g!=gen)try{lock?.release()}catch(e){}};loop();
- $('#pp').onclick=e=>{on=!on;e.target.textContent=on?'Pausa':'Seguir';if(on)loop();else{tk++;try{TTS?.cancel()}catch(e){}}};
- $('#sg').onclick=()=>{i++;on=true;$('#pp').textContent='Pausa';try{TTS?.cancel()}catch(e){}loop()}}
+ $('#pp').onclick=e=>{on=!on;e.target.textContent=on?'Pausa':'Seguir';if(on)loop();else{tk++;callar()}};
+ $('#sg').onclick=()=>{i++;on=true;$('#pp').textContent='Pausa';callar();loop()}}
 
 go(TABS.some(t=>t[0]==location.hash.slice(1))?location.hash.slice(1):'camino');
 /* Sin internet: guarda la última versión vista (solo en la página pública) */
